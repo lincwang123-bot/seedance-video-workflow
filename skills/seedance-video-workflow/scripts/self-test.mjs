@@ -8,7 +8,17 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { compileDirectorPlan } from "./lib/director.mjs";
-import { resolveMediaBinaries } from "./lib/media.mjs";
+import {
+  buildNarrationMaster,
+  estimateTts,
+  extractJsonObjects,
+  synthesizeTtsSegment,
+} from "./lib/doubao-tts.mjs";
+import {
+  hasAudioStream,
+  probeMedia,
+  resolveMediaBinaries,
+} from "./lib/media.mjs";
 import { estimateCalls, validateProject } from "./lib/schema.mjs";
 import { buildTaskPayload } from "./lib/seedance.mjs";
 
@@ -119,6 +129,73 @@ try {
     leakedResult.errors.some((message) => message.includes("禁止保存密钥字段")),
   );
 
+  const ttsProject = structuredClone(project);
+  ttsProject.project.slug = "test-video-tts";
+  ttsProject.delivery.audio_mode = "doubao-tts";
+  ttsProject.narration = {
+    provider: "doubao-tts",
+    voice_id: "zh_male_ruyayichen_saturn_bigtts",
+    speech_rate: -1,
+    resource_id: "seed-tts-2.0",
+    direction: "沉静自然，不要播音腔。",
+    segments: [
+      {
+        id: "narration_01",
+        start_sec: 0.5,
+        text: "晨光进入山谷。",
+      },
+    ],
+  };
+  const ttsValidation = await validateProject(ttsProject, temporaryDir);
+  assert.deepEqual(ttsValidation.errors, []);
+  assert.equal(estimateTts(ttsProject).segment_count, 1);
+  assert.equal(estimateTts(ttsProject).character_count, 7);
+  const parsedObjects = extractJsonObjects(
+    '{"code":0,"message":"包含 { 花括号 }"}{"code":20000000}',
+  );
+  assert.equal(parsedObjects.objects.length, 2);
+  assert.equal(parsedObjects.remainder, "");
+
+  const mockAudio = Buffer.from("ID3-mocked-doubao-audio");
+  const streamPayload =
+    `{"code":0,"data":"${mockAudio.toString("base64")}"}` +
+    '{"code":20000000}';
+  const mockOutput = path.join(temporaryDir, "mock-doubao.mp3");
+  let requestInspected = false;
+  const fetchImpl = async (_url, options) => {
+    requestInspected = true;
+    assert.equal(options.headers["X-Api-Key"], "test-only-key");
+    const request = JSON.parse(options.body);
+    assert.equal(
+      request.req_params.speaker,
+      "zh_male_ruyayichen_saturn_bigtts",
+    );
+    async function* chunks() {
+      const encoded = new TextEncoder().encode(streamPayload);
+      yield encoded.slice(0, 17);
+      yield encoded.slice(17);
+    }
+    return {
+      ok: true,
+      status: 200,
+      headers: { get: () => "mock-log-id" },
+      body: chunks(),
+    };
+  };
+  await synthesizeTtsSegment({
+    segment: ttsProject.narration.segments[0],
+    configuration: ttsProject.narration,
+    credentials: {
+      kind: "api-key",
+      source: "test",
+      value: "test-only-key",
+    },
+    outputFile: mockOutput,
+    fetchImpl,
+  });
+  assert.equal(requestInspected, true);
+  assert.deepEqual(await fs.readFile(mockOutput), mockAudio);
+
   const projectFile = path.join(temporaryDir, "project.json");
   await fs.writeFile(projectFile, `${JSON.stringify(project, null, 2)}\n`);
   const { stdout } = await execFileAsync(
@@ -135,6 +212,22 @@ try {
       await fs.readFile(path.join(temporaryDir, "director-plan.json"), "utf8"),
     ).shots[0].prompt.length > 20,
     true,
+  );
+  const ttsProjectFile = path.join(temporaryDir, "project-tts.json");
+  await fs.writeFile(
+    ttsProjectFile,
+    `${JSON.stringify(ttsProject, null, 2)}\n`,
+  );
+  await assert.rejects(
+    execFileAsync(
+      process.execPath,
+      [path.join(SCRIPT_DIR, "workflow.mjs"), "tts", ttsProjectFile],
+      { maxBuffer: 4 * 1024 * 1024 },
+    ),
+    (error) =>
+      String(error.stderr).includes(
+        "已阻止付费豆包 TTS 请求",
+      ),
   );
 
   const media = await resolveMediaBinaries({ required: false });
@@ -213,6 +306,69 @@ try {
     );
     assert.equal(finalAudit.summary.checked, 1);
     assert.equal(finalAudit.summary.hard_reject, 0);
+
+    const ttsSource = path.join(temporaryDir, "mock-narration-source.wav");
+    await execFileAsync(
+      media.ffmpeg,
+      [
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        "sine=frequency=440:duration=8",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
+        ttsSource,
+      ],
+      { timeout: 60_000, maxBuffer: 4 * 1024 * 1024 },
+    );
+    const ttsMaster = await buildNarrationMaster({
+      segments: [
+        {
+          start_sec: 0.5,
+          output_file: path.relative(temporaryDir, ttsSource),
+        },
+        {
+          start_sec: 2,
+          output_file: path.relative(temporaryDir, ttsSource),
+        },
+      ],
+      projectDir: temporaryDir,
+      durationSec: 8,
+    });
+    assert.equal(await fs.stat(ttsMaster).then((stats) => stats.isFile()), true);
+    await fs.writeFile(
+      path.join(temporaryDir, "audio-state.json"),
+      `${JSON.stringify(
+        {
+          schema_version: "1.0",
+          provider: "doubao-tts",
+          status: "ready",
+          master_file:
+            "assets/audio/doubao-tts/narration-master.wav",
+          segments: [],
+        },
+        null,
+        2,
+      )}\n`,
+    );
+    await fs.writeFile(
+      projectFile,
+      `${JSON.stringify(ttsProject, null, 2)}\n`,
+    );
+    const { stdout: ttsAssembleStdout } = await execFileAsync(
+      process.execPath,
+      [path.join(SCRIPT_DIR, "workflow.mjs"), "assemble", projectFile],
+      { timeout: 5 * 60_000, maxBuffer: 4 * 1024 * 1024 },
+    );
+    const ttsAssembled = JSON.parse(ttsAssembleStdout);
+    const ttsProbe = await probeMedia(media.ffprobe, ttsAssembled.output);
+    assert.equal(hasAudioStream(ttsProbe), true);
   }
 
   console.log("seedance-video-workflow self-test: PASS");

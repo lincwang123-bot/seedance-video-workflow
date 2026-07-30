@@ -21,12 +21,12 @@ description: Guide a user through a choice-first video production workflow, conv
 
 详细选项和推荐默认值见 [questions.md](references/questions.md)。严格按顺序提问。
 
-## 第一步：配置 API
+## 第一步：配置 Seedance API
 
 先运行：
 
 ```bash
-node scripts/configure-api-key.mjs status
+node scripts/configure-api-key.mjs status seedance
 ```
 
 以当前 Skill 目录为工作目录执行命令。
@@ -36,12 +36,12 @@ node scripts/configure-api-key.mjs status
 - 用户选择本地配置时，让用户本人在本地终端运行：
 
 ```bash
-node scripts/configure-api-key.mjs set
+node scripts/configure-api-key.mjs set seedance
 ```
 
 暂停流程，等用户选择“已配置 / 改用环境变量 / 取消”。不要代替用户输入、显示、记录或转述密钥。
 
-非 macOS 环境只支持 `SEEDANCE_API_KEY` 或 `ARK_API_KEY` 环境变量。
+非 macOS 环境使用 `SEEDANCE_API_KEY` 或 `ARK_API_KEY` 环境变量。
 
 ## 第二步：采集内容
 
@@ -75,6 +75,18 @@ node scripts/configure-api-key.mjs set
 
 使用 [questions.md](references/questions.md) 的选项、说明和映射值。用户未明确选择前不要猜测。
 
+如果声音方案选择 `doubao-tts`，在声音选择完成后运行：
+
+```bash
+node scripts/configure-api-key.mjs status tts
+```
+
+- 凭据不存在时，让用户选择“保存到 macOS 钥匙串 / 使用环境变量 / 改用 Seedance 原生声音”。
+- 本地保存时，让用户本人在终端运行 `node scripts/configure-api-key.mjs set tts`。
+- 暂停并等待“已配置 / 改用环境变量 / 改用 Seedance 原生声音”。
+- 不得把 Seedance 凭据自动当成豆包 TTS 凭据；两套服务分别检查。
+- 非 macOS 环境使用 `DOUBAO_TTS_API_KEY` 或 `VOLCENGINE_TTS_API_KEY`。也兼容 AppID 与 Access Token 环境变量组合。
+
 ## 第四步：后台导演规划
 
 读取：
@@ -89,6 +101,7 @@ node scripts/configure-api-key.mjs set
 ├── project.json
 ├── director-plan.json
 ├── generation-state.json
+├── audio-state.json
 ├── audit-report.json
 ├── assets/
 │   ├── references/
@@ -107,6 +120,7 @@ node scripts/configure-api-key.mjs set
 - 风格圣经和连续性约束
 - 4–15 秒逐镜头规划
 - Seedance 结构化提示词
+- 豆包 TTS 旁白文本、段落起始时间、音色和语速
 - 每个镜头的硬性通过条件和淘汰条件
 
 运行：
@@ -126,7 +140,8 @@ node scripts/workflow.mjs dry-run <project.json>
 - 总时长、镜头数和画幅
 - 分辨率、每镜头候选数、最大重试数
 - 最少生成调用数和理论最大生成调用数
-- 是否缺少参考图、旁白或音乐
+- 豆包 TTS 段数、旁白字符数和音色（若启用）
+- 是否缺少参考图或音乐
 - 事实、肖像、商标或版权风险
 
 只提供三个选择：
@@ -140,6 +155,14 @@ node scripts/workflow.mjs dry-run <project.json>
 ```bash
 node scripts/workflow.mjs render <project.json> --confirm-submit
 ```
+
+如果选择了 `doubao-tts`，Seedance 视频任务完成后运行：
+
+```bash
+node scripts/workflow.mjs tts <project.json> --confirm-submit
+```
+
+这一步必须由豆包 TTS 远程生成旁白。禁止用 macOS 系统语音、`say`、本地 TTS 模型或占位音频冒充豆包 TTS。ffmpeg 只可用于延时、混音、响度处理和封装。
 
 不得自行增加并发、候选数或重试预算。任务中断后运行同一命令续跑，不重复提交已有任务。
 
@@ -171,7 +194,7 @@ node scripts/workflow.mjs assemble <project.json>
 node scripts/workflow.mjs audit <project.json> --final
 ```
 
-如果项目提供旁白、音乐或 SRT，合成器会加入对应轨道；缺失时输出无声或无字幕版本，并在报告中明确标记，不得伪称完整成片。
+`doubao-tts` 模式必须先存在状态为 `ready` 的 `audio-state.json`，合成器才可继续。音乐或 SRT 若有则加入对应轨道；缺失时明确标记，不得伪称已经完成。
 
 最后只向用户报告：
 
@@ -182,7 +205,7 @@ node scripts/workflow.mjs audit <project.json> --final
 
 ## 安全与范围
 
-- 不在聊天、日志、JSON、命令参数或错误信息中显示 API Key。
+- 不在聊天、日志、JSON、命令参数或错误信息中显示任何 API Key 或 Access Token。
 - 不把“导出 4K”描述成 Seedance 原生 4K；当前工作流以 API 实际返回规格为准。
 - 涉及真人时要求可验证授权；没有授权时改用非真人方案。
 - 不让视频模型生成正式标题、字幕或 Logo；后期叠加这些元素。

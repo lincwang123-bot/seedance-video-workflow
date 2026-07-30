@@ -1,4 +1,4 @@
 interface:
   display_name: "Seedance 视频工作流"
-  short_description: "通过选择题完成Seedance导演规划、视频生成、审计与成片交付"
-  default_prompt: "使用 $seedance-video-workflow，通过分步选择题帮我制作一条视频。"
+  short_description: "选择题驱动Seedance视频与豆包TTS旁白的生成、审计和交付"
+  default_prompt: "使用 $seedance-video-workflow，通过分步选择题和豆包 TTS 帮我制作一条视频。"

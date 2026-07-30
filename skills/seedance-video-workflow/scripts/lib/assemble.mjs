@@ -42,6 +42,23 @@ function assetPath(projectDir, value) {
   return path.isAbsolute(value) ? value : path.resolve(projectDir, value);
 }
 
+async function resolveVoiceover(project, projectDir) {
+  if (project.delivery.audio_mode !== "doubao-tts") {
+    return assetPath(projectDir, project.assets?.voiceover);
+  }
+  const stateFile = path.join(projectDir, "audio-state.json");
+  if (!(await fileExists(stateFile))) {
+    throw new Error(
+      "尚未生成豆包 TTS 旁白，请先运行 workflow.mjs tts <project.json> --confirm-submit",
+    );
+  }
+  const state = await readJson(stateFile);
+  if (state.status !== "ready" || !state.master_file) {
+    throw new Error("豆包 TTS 旁白尚未完成，请重新运行 tts 命令续跑");
+  }
+  return assetPath(projectDir, state.master_file);
+}
+
 async function chooseCandidates(project, projectDir) {
   const state = await readJson(path.join(projectDir, "generation-state.json"));
   const selected = [];
@@ -195,7 +212,7 @@ export async function assembleProject(project, projectDir) {
     { timeout: 30 * 60_000 },
   );
 
-  const voiceover = assetPath(projectDir, project.assets?.voiceover);
+  const voiceover = await resolveVoiceover(project, projectDir);
   const music = assetPath(projectDir, project.assets?.music);
   const subtitles = assetPath(projectDir, project.assets?.subtitles);
   for (const [label, filename] of [
@@ -224,7 +241,9 @@ export async function assembleProject(project, projectDir) {
     ? `subtitles=filename='${escapeFilterPath(subtitles)}'`
     : null;
   const hasExternalAudio =
-    project.delivery.audio_mode === "post-audio" && (voiceover || music);
+    ["doubao-tts", "external-audio", "post-audio"].includes(
+      project.delivery.audio_mode,
+    ) && (voiceover || music);
   if (hasExternalAudio && voiceover && music) {
     arguments_.push(
       "-filter_complex",
@@ -286,7 +305,9 @@ export async function assembleProject(project, projectDir) {
       source: item.candidate.output_file,
     })),
     warnings: [
-      ...(project.delivery.audio_mode === "post-audio" &&
+      ...(["external-audio", "post-audio"].includes(
+        project.delivery.audio_mode,
+      ) &&
       !voiceover &&
       !music
         ? ["未提供后期旁白或音乐，成片为无声版本"]

@@ -4,7 +4,9 @@ import { fileExists } from "./io.mjs";
 const ALLOWED_RATIOS = new Set(["9:16", "16:9", "1:1"]);
 const ALLOWED_RESOLUTIONS = new Set(["480p", "720p", "1080p"]);
 const ALLOWED_AUDIO_MODES = new Set([
+  "doubao-tts",
   "native-audio",
+  "external-audio",
   "post-audio",
   "silent",
 ]);
@@ -60,7 +62,7 @@ export async function validateProject(project, projectDir) {
   }
   if (!ALLOWED_AUDIO_MODES.has(project.delivery?.audio_mode)) {
     errors.push(
-      "delivery.audio_mode 必须是 native-audio、post-audio 或 silent",
+      "delivery.audio_mode 必须是 doubao-tts、native-audio、external-audio 或 silent",
     );
   }
   if (!ALLOWED_REVIEW_MODES.has(project.workflow?.review_mode)) {
@@ -72,6 +74,80 @@ export async function validateProject(project, projectDir) {
   const targetDuration = Number(project.delivery?.duration_sec);
   if (!Number.isFinite(targetDuration) || targetDuration < 4) {
     errors.push("delivery.duration_sec 必须是至少 4 秒的数字");
+  }
+
+  if (project.delivery?.audio_mode === "doubao-tts") {
+    if (!isObject(project.narration)) {
+      errors.push("doubao-tts 模式必须提供 narration 配置");
+    } else {
+      if (
+        project.narration.provider !== undefined &&
+        project.narration.provider !== "doubao-tts"
+      ) {
+        errors.push('narration.provider 必须是 "doubao-tts"');
+      }
+      const narrationSegments = Array.isArray(project.narration.segments)
+        ? project.narration.segments
+        : [];
+      const narrationText = String(project.narration.text || "").trim();
+      if (narrationSegments.length === 0 && !narrationText) {
+        errors.push("narration.text 或 narration.segments 至少提供一个");
+      }
+      if (narrationSegments.length > 20) {
+        errors.push("narration.segments 最多允许 20 段");
+      }
+      if (narrationSegments.length === 0 && narrationText) {
+        const start = Number(project.narration.start_sec ?? 0);
+        if (
+          !Number.isFinite(start) ||
+          start < 0 ||
+          (Number.isFinite(targetDuration) && start >= targetDuration)
+        ) {
+          errors.push("narration.start_sec 必须位于成片时长内");
+        }
+      }
+      const narrationIds = new Set();
+      for (const [index, segment] of narrationSegments.entries()) {
+        const label = `narration.segments[${index}]`;
+        if (
+          segment.id &&
+          !/^[a-zA-Z0-9_-]+$/u.test(String(segment.id))
+        ) {
+          errors.push(`${label}.id 只允许字母、数字、短横线和下划线`);
+        }
+        const segmentId =
+          String(segment.id || `narration_${index + 1}`);
+        if (narrationIds.has(segmentId)) {
+          errors.push(`${label}.id 重复：${segmentId}`);
+        }
+        narrationIds.add(segmentId);
+        const start = Number(segment.start_sec ?? 0);
+        if (
+          !Number.isFinite(start) ||
+          start < 0 ||
+          (Number.isFinite(targetDuration) && start >= targetDuration)
+        ) {
+          errors.push(`${label}.start_sec 必须位于成片时长内`);
+        }
+        if (!String(segment.text || "").trim()) {
+          errors.push(`${label}.text 不能为空`);
+        }
+      }
+      if (
+        project.narration.voice_id !== undefined &&
+        !String(project.narration.voice_id).trim()
+      ) {
+        errors.push("narration.voice_id 不能为空");
+      }
+      const speechRate = Number(project.narration.speech_rate ?? -1);
+      if (
+        !Number.isFinite(speechRate) ||
+        speechRate < -50 ||
+        speechRate > 100
+      ) {
+        errors.push("narration.speech_rate 必须在 -50 到 100 之间");
+      }
+    }
   }
 
   const candidates = Number(project.generation?.candidates_per_shot);
@@ -158,6 +234,11 @@ export async function validateProject(project, projectDir) {
   }
   if (project.brief?.content_type === "documentary") {
     warnings.push("纪录片内容涉及真实事实时，需要单独核验参考来源");
+  }
+  if (project.delivery?.audio_mode === "post-audio") {
+    warnings.push(
+      "post-audio 是旧版兼容值；新项目请使用 doubao-tts 或 external-audio",
+    );
   }
 
   return { errors, warnings };

@@ -139,6 +139,7 @@ export async function auditProject(project, projectDir, { final = false } = {}) 
         expectedAudio:
           project.delivery.audio_mode !== "silent" &&
           (project.delivery.audio_mode === "native-audio" ||
+            project.delivery.audio_mode === "doubao-tts" ||
             Boolean(project.assets?.voiceover || project.assets?.music)),
         ffmpeg,
         ffprobe,

@@ -6,6 +6,10 @@ import { assembleProject } from "./lib/assemble.mjs";
 import { auditProject } from "./lib/audit.mjs";
 import { compileDirectorPlan } from "./lib/director.mjs";
 import {
+  estimateTts,
+  generateDoubaoNarration,
+} from "./lib/doubao-tts.mjs";
+import {
   ensureProjectDirectories,
   readJson,
   writeJsonAtomic,
@@ -23,6 +27,7 @@ function usage() {
   node scripts/workflow.mjs estimate <project.json>
   node scripts/workflow.mjs dry-run <project.json>
   node scripts/workflow.mjs render <project.json> --confirm-submit
+  node scripts/workflow.mjs tts <project.json> --confirm-submit
   node scripts/workflow.mjs status <project.json>
   node scripts/workflow.mjs audit <project.json> [--final]
   node scripts/workflow.mjs assemble <project.json>`);
@@ -56,6 +61,13 @@ async function writeDirectorPlan(project, projectDir) {
   return { directorPlan, filename };
 }
 
+function estimateProject(project) {
+  return {
+    ...estimateCalls(project),
+    tts: estimateTts(project),
+  };
+}
+
 async function main() {
   const [command, projectArgument, ...flags] = process.argv.slice(2);
   if (!command || ["help", "-h", "--help"].includes(command)) {
@@ -77,7 +89,7 @@ async function main() {
   }
 
   if (command === "estimate") {
-    console.log(JSON.stringify(estimateCalls(project), null, 2));
+    console.log(JSON.stringify(estimateProject(project), null, 2));
     printWarnings(validation.warnings);
     return;
   }
@@ -117,7 +129,7 @@ async function main() {
           dry_run: true,
           paid_request_submitted: false,
           director_plan: filename,
-          estimate: estimateCalls(directorPlan),
+          estimate: estimateProject(directorPlan),
           shots,
         },
         null,
@@ -151,6 +163,30 @@ async function main() {
       ),
     );
     if (result.failures.length > 0) process.exitCode = 2;
+    return;
+  }
+
+  if (command === "tts") {
+    if (!flags.includes("--confirm-submit")) {
+      throw new Error(
+        "缺少 --confirm-submit，已阻止付费豆包 TTS 请求",
+      );
+    }
+    await ensureProjectDirectories(projectDir);
+    const state = await generateDoubaoNarration(project, projectDir);
+    console.log(
+      JSON.stringify(
+        {
+          provider: state.provider,
+          status: state.status,
+          voice_id: state.voice_id,
+          segment_count: state.segments.length,
+          master_file: state.master_file,
+        },
+        null,
+        2,
+      ),
+    );
     return;
   }
 

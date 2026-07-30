@@ -30,9 +30,22 @@
     "resolution": "720p",
     "fps": 30,
     "language": "zh-CN",
-    "audio_mode": "native-audio",
-    "voice_preset": null,
+    "audio_mode": "doubao-tts",
     "subtitles": true
+  },
+  "narration": {
+    "provider": "doubao-tts",
+    "voice_id": "zh_male_ruyayichen_saturn_bigtts",
+    "speech_rate": -1,
+    "resource_id": "seed-tts-2.0",
+    "direction": "沉静、自然、克制，不要播音腔。",
+    "segments": [
+      {
+        "id": "narration_01",
+        "start_sec": 0.8,
+        "text": "这里是第一段旁白。"
+      }
+    ]
   },
   "generation": {
     "provider": "seedance",
@@ -89,6 +102,9 @@
 - 单镜头时长必须为 4–15 秒。
 - `resolution` 只允许 `480p`、`720p`、`1080p`。
 - `ratio` 只允许 `9:16`、`16:9`、`1:1`。
+- `audio_mode` 新项目使用 `doubao-tts`、`native-audio`、`external-audio` 或 `silent`。
+- `doubao-tts` 必须提供 `narration.text` 或 `narration.segments`；分段起始时间必须位于成片时长内。
+- 豆包 TTS 的 API Key、AppID、Access Token 只保存在本地安全存储或环境变量，不得写入 `narration`。
 - `candidates_per_shot` 为 1–3。
 - `max_retries` 为 0–2。
 - `concurrency` 为 1–3。

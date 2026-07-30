@@ -300,7 +300,7 @@ export async function renderProject(project, projectDir) {
   const credential = await resolveApiKey();
   if (!credential) {
     throw new Error(
-      "未找到本地 Seedance 凭据。请先运行 configure-api-key.mjs set 或设置 SEEDANCE_API_KEY",
+      "未找到本地 Seedance 凭据。请先运行 configure-api-key.mjs set seedance 或设置 SEEDANCE_API_KEY",
     );
   }
   const stateFile = path.join(projectDir, "generation-state.json");

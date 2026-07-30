@@ -2,7 +2,7 @@
 
 一次只问一题。每题优先给三个互斥选项；括号内是写入 `project.json` 的值。
 
-## 1. API 凭据
+## 1. Seedance API 凭据
 
 发现现有凭据时：
 
@@ -114,15 +114,29 @@ C：
 
 ## 9. 声音
 
-1. Seedance 原生声音（`native-audio`，推荐）
-2. 后期旁白与音乐（`post-audio`）
+1. 豆包 TTS 旁白（`doubao-tts`，推荐）
+2. Seedance 原生场景声音（`native-audio`）
 3. 无声画面（`silent`）
 
-`post-audio` 时再问：
+`doubao-tts` 时先检查豆包 TTS 凭据。未发现时：
 
-1. 沉静女声（`calm-female`，推荐）
-2. 沉静男声（`calm-male`）
-3. 只要音乐（`music-only`）
+1. 保存到 macOS 钥匙串（`keychain`，推荐）
+2. 使用环境变量（`environment`）
+3. 改用 Seedance 原生声音（`native-audio`）
+
+凭据就绪后选择音色：
+
+1. 儒雅逸辰，沉静自然男声（`zh_male_ruyayichen_saturn_bigtts`，推荐）
+2. Vivi，自然清晰女声（`zh_female_vv_uranus_bigtts`）
+3. 温暖叙事女声（`zh_female_jitangnv_saturn_bigtts`）
+
+再选择语速：
+
+1. 稍慢、留有呼吸（`-5`）
+2. 自然流畅（`-1`，推荐）
+3. 稍快、信息紧凑（`3`）
+
+旁白文本、情绪指令和各段起始时间由后台导演系统根据内容和调性自动生成，不再向用户提出开放式问题。
 
 ## 10. 质量
 

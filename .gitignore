@@ -1,10 +1,12 @@
 .DS_Store
 .seedance-workflow/
 generation-state.json
+audio-state.json
 audit-report.json
 director-plan.json
 assets/source/
 assets/final/
+assets/audio/
 work/
 exports/
 *.part
