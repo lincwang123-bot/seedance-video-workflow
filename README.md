@@ -1,5 +1,7 @@
 # Seedance Video Workflow
 
+> 联系方式 / Contact：X [@superwang](https://x.com/superwang) · Telegram [@lincwang](https://t.me/lincwang)
+
 一个面向 Codex / Agent Skills 的选择题式 AI 视频制作工作流。
 
 它不是视频生成模型，而是 Seedance 上层的制片系统：用户只需要在本地配置 Seedance 与豆包 TTS 凭据、提供内容，并逐步选择类型、受众、时长、画幅和调性；Skill 在后台完成导演规划、分镜、提示词编译、豆包旁白、任务续跑、审计和成片合成。
